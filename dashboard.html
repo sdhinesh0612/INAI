@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>INAI — Dashboard</title>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700;800&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet"/>
+  <link href="style.css" rel="stylesheet"/>
+</head>
+<body>
+<div id="app"></div>
+
+<script src="js/data.js"></script>
+<script src="js/utils.js"></script>
+<script src="js/match.js"></script>
+<script src="js/request.js"></script>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  injectBaseStyles();
+  const user = requireLogin();
+  if (!user) return;
+
+  const pending = getIncomingRequests(user.id).filter(r => r.status === "pending").length;
+
+  document.getElementById("app").innerHTML = `
+    ${renderNav("dashboard")}
+    <div class="inai-page">
+
+      <!-- Welcome banner -->
+      <div style="
+        background:linear-gradient(135deg, #1A2560 0%, #2D1B69 100%);
+        border:1px solid var(--border); border-radius:18px;
+        padding:24px 28px; margin-bottom:24px;
+        display:flex; align-items:center; justify-content:space-between;
+        flex-wrap:wrap; gap:16px;">
+        <div style="display:flex; align-items:center; gap:16px;">
+          ${renderAvatar(user.name, 56)}
+          <div>
+            <h2 style="font-size:20px; font-weight:800; color:var(--white);
+              font-family:'Space Grotesk',sans-serif;">
+              Welcome back, ${user.name.split(" ")[0]}!
+            </h2>
+            <p style="font-size:13px; color:var(--muted); margin-top:3px;">
+              ${user.year} · ${user.branch} · ${user.hostel}, Block ${user.block}
+            </p>
+            <div style="margin-top:6px;">${freeNowBadge(user.freeNow)}</div>
+          </div>
+        </div>
+        <div style="display:flex; gap:10px; flex-wrap:wrap;">
+          <button onclick="toggleFreeNow()" class="inai-btn"
+            style="background:${user.freeNow ? "#14532d" : "var(--indigo)"};
+              color:${user.freeNow ? "#22C55E" : "var(--muted)"};
+              border:1px solid ${user.freeNow ? "#22C55E" : "var(--border)"};
+              padding:9px 18px; border-radius:10px; font-size:13px; font-weight:700; cursor:pointer;">
+            ${user.freeNow ? "🟢 I'm Free Now" : "🔴 I'm Busy"}
+          </button>
+          <a href="match.html" class="inai-btn inai-btn-primary" style="padding:9px 18px;">
+            Find Match →
+          </a>
+        </div>
+      </div>
+
+      <!-- Stats row -->
+      <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-bottom:24px;">
+        ${statCard("Total Students", getAllUsers().length, "#00C9E4")}
+        ${statCard("Free Now", getAllUsers().filter(u=>u.freeNow&&u.id!==user.id).length, "#22C55E")}
+        ${statCard("Pending Requests", pending, "#F5C542")}
+        ${statCard("Connections", getAllRequests().filter(r=>
+          r.status==="accepted"&&(r.from===user.id||r.to===user.id)).length, "#6C3FC7")}
+      </div>
+
+      <!-- Tabs -->
+      <div class="inai-tabs">
+        <button class="inai-tab active" id="tab-study" onclick="switchDashTab('study')">
+          🧠 Study Buddies
+        </button>
+        <button class="inai-tab" id="tab-roommate" onclick="switchDashTab('roommate')">
+          🏠 Roommate Finder
+        </button>
+        <button class="inai-tab" id="tab-connections" onclick="switchDashTab('connections')">
+          🤝 My Connections
+        </button>
+      </div>
+
+      <!-- Study Buddies tab -->
+      <div id="tab-study-content">
+        <div style="display:flex; align-items:center; justify-content:space-between;
+          flex-wrap:wrap; gap:12px; margin-bottom:16px;">
+          <div>
+            <h3 class="inai-section-title">Top Study Matches</h3>
+            <p class="inai-section-sub">Based on your skills and location</p>
+          </div>
+          <a href="match.html" class="inai-btn inai-btn-cyan" style="padding:8px 18px; font-size:13px;">
+            See All Matches →
+          </a>
+        </div>
+        <div id="study-matches-list" style="display:flex; flex-direction:column; gap:14px;"></div>
+      </div>
+
+      <!-- Roommate tab -->
+      <div id="tab-roommate-content" style="display:none;">
+        <div style="margin-bottom:16px;">
+          <h3 class="inai-section-title">Compatible Roommates</h3>
+          <p class="inai-section-sub">Matched by lifestyle and proximity</p>
+        </div>
+        <div id="roommate-matches-list" style="display:flex; flex-direction:column; gap:14px;"></div>
+      </div>
+
+      <!-- Connections tab -->
+      <div id="tab-connections-content" style="display:none;">
+        <div style="margin-bottom:16px;">
+          <h3 class="inai-section-title">My Connections</h3>
+          <p class="inai-section-sub">People you are connected with</p>
+        </div>
+        <div id="connections-list" style="display:flex; flex-direction:column; gap:14px;"></div>
+      </div>
+
+    </div>`;
+
+  loadStudyMatches(user);
+  loadRoommateMatches(user);
+  loadConnections(user);
+});
+
+function statCard(label, value, color) {
+  return `
+    <div style="background:var(--indigo); border:1px solid var(--border);
+      border-radius:14px; padding:16px 20px;">
+      <p style="font-size:24px; font-weight:800; color:${color};
+        font-family:'Space Grotesk',sans-serif;">${value}</p>
+      <p style="font-size:12px; color:var(--muted); margin-top:2px;">${label}</p>
+    </div>`;
+}
+
+function switchDashTab(tab) {
+  ["study","roommate","connections"].forEach(t => {
+    document.getElementById(`tab-${t}-content`).style.display = t===tab ? "block" : "none";
+    document.getElementById(`tab-${t}`).classList.toggle("active", t===tab);
+  });
+}
+
+function loadStudyMatches(user) {
+  const matches = getPreferenceMatches(user).slice(0, 4);
+  const container = document.getElementById("study-matches-list");
+  if (matches.length === 0) {
+    container.innerHTML = `<div class="inai-empty">
+      <div class="inai-empty-icon">🔍</div>
+      <p>No matches found yet. More students will join soon!</p></div>`;
+    return;
+  }
+  container.innerHTML = matches.map(m => renderMatchCard(m, user, "preference")).join("");
+}
+
+function loadRoommateMatches(user) {
+  const matches = getRoommateMatches(user).slice(0, 4);
+  const container = document.getElementById("roommate-matches-list");
+  if (matches.length === 0) {
+    container.innerHTML = `<div class="inai-empty">
+      <div class="inai-empty-icon">🏠</div>
+      <p>No roommate matches found yet.</p></div>`;
+    return;
+  }
+  container.innerHTML = matches.map(m => renderMatchCard(m, user, "roommate")).join("");
+}
+
+function loadConnections(user) {
+  const connected = getAllRequests()
+    .filter(r => r.status === "accepted" &&
+      (r.from === user.id || r.to === user.id));
+  const container = document.getElementById("connections-list");
+  if (connected.length === 0) {
+    container.innerHTML = `<div class="inai-empty">
+      <div class="inai-empty-icon">🤝</div>
+      <p>No connections yet. Send your first request!</p></div>`;
+    return;
+  }
+  container.innerHTML = connected.map(req => {
+    const otherId = req.from === user.id ? req.to : req.from;
+    const other = getUserById(otherId);
+    if (!other) return "";
+    return `<div class="inai-card" style="display:flex;align-items:center;gap:14px;">
+      ${renderAvatar(other.name, 44)}
+      <div style="flex:1;">
+        <h4 style="font-size:14px;font-weight:700;color:var(--white);
+          font-family:'Space Grotesk',sans-serif;">${other.name}</h4>
+        <p style="font-size:12px;color:var(--muted);">${other.year} · ${other.branch}</p>
+        <p style="font-size:12px;color:var(--green);margin-top:3px;">
+          🔓 Room ${other.room}, Block ${other.block}
+        </p>
+      </div>
+      <span style="color:var(--green);font-size:12px;font-weight:700;
+        background:#14532d;border:1px solid #22C55E;
+        padding:6px 14px;border-radius:8px;">✓ Connected</span>
+    </div>`;
+  }).join("");
+}
+
+function toggleFreeNow() {
+  const user = getSession();
+  const updated = !user.freeNow;
+  updateUser(user.id, { freeNow: updated });
+  showToast(updated ? "You are now visible as Free!" : "Status set to Busy", "success");
+  setTimeout(() => window.location.reload(), 600);
+}
+</script>
+</body>
+</html>

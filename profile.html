@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>INAI — My Profile</title>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700;800&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet"/>
+  <link href="style.css" rel="stylesheet"/>
+</head>
+<body>
+<div id="app"></div>
+
+<script src="js/data.js"></script>
+<script src="js/utils.js"></script>
+<script src="js/match.js"></script>
+<script src="js/request.js"></script>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  injectBaseStyles();
+  const user = requireLogin();
+  if (!user) return;
+  renderProfilePage(user);
+});
+
+function renderProfilePage(user) {
+  const connections = getAllRequests().filter(r =>
+    r.status === "accepted" && (r.from === user.id || r.to === user.id)).length;
+
+  document.getElementById("app").innerHTML = `
+    ${renderNav("profile")}
+    <div class="inai-page" style="max-width:720px;">
+
+      <!-- Profile card -->
+      <div style="background:linear-gradient(135deg,#1A2560,#2D1B69);
+        border:1px solid var(--border);border-radius:20px;
+        padding:28px;margin-bottom:20px;">
+        <div style="display:flex;align-items:flex-start;gap:18px;flex-wrap:wrap;">
+          ${renderAvatar(user.name, 72)}
+          <div style="flex:1;">
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px;">
+              <h2 style="font-size:22px;font-weight:800;color:var(--white);
+                font-family:'Space Grotesk',sans-serif;">${user.name}</h2>
+              ${freeNowBadge(user.freeNow)}
+            </div>
+            <p style="font-size:13px;color:var(--muted);">
+              ${user.year} · ${user.branch} · ${user.hostel}
+            </p>
+            <p style="font-size:13px;color:var(--muted);">
+              Block ${user.block} · ${user.state}
+            </p>
+            ${user.bio ? `<p style="font-size:13px;color:var(--offwht);
+              margin-top:8px;font-style:italic;">"${user.bio}"</p>` : ""}
+          </div>
+          <button onclick="toggleEdit()" class="inai-btn inai-btn-outline"
+            style="padding:8px 18px;font-size:13px;">
+            ✏️ Edit Profile
+          </button>
+        </div>
+
+        <!-- Stats -->
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:20px;">
+          <div style="background:rgba(0,0,0,0.2);border-radius:12px;padding:14px;text-align:center;">
+            <p style="font-size:22px;font-weight:800;color:var(--cyan);
+              font-family:'Space Grotesk',sans-serif;">${connections}</p>
+            <p style="font-size:11px;color:var(--muted);margin-top:2px;">Connections</p>
+          </div>
+          <div style="background:rgba(0,0,0,0.2);border-radius:12px;padding:14px;text-align:center;">
+            <p style="font-size:22px;font-weight:800;color:var(--gold);
+              font-family:'Space Grotesk',sans-serif;">${user.helpCount || 0}</p>
+            <p style="font-size:11px;color:var(--muted);margin-top:2px;">Sessions Helped</p>
+          </div>
+          <div style="background:rgba(0,0,0,0.2);border-radius:12px;padding:14px;text-align:center;">
+            <p style="font-size:22px;font-weight:800;color:var(--green);
+              font-family:'Space Grotesk',sans-serif;">
+              ${user.rating > 0 ? "★ " + user.rating : "—"}</p>
+            <p style="font-size:11px;color:var(--muted);margin-top:2px;">Rating</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Skills card -->
+      <div class="inai-card" style="margin-bottom:16px;">
+        <h3 style="font-size:14px;font-weight:700;color:var(--cyan);
+          font-family:'Space Grotesk',sans-serif;margin-bottom:12px;">
+          My Skills
+        </h3>
+        <div style="margin-bottom:12px;">
+          <p style="font-size:11px;color:var(--muted);font-weight:600;
+            text-transform:uppercase;letter-spacing:0.5px;margin-bottom:6px;">
+            Strong In
+          </p>
+          <div>${user.strongSkills.map(s => skillBadge(s.subject, s.level)).join("")}</div>
+        </div>
+        <div>
+          <p style="font-size:11px;color:var(--muted);font-weight:600;
+            text-transform:uppercase;letter-spacing:0.5px;margin-bottom:6px;">
+            Need Help In
+          </p>
+          <div>${user.needHelpSkills.map(s => skillBadge(s)).join("")}</div>
+        </div>
+      </div>
+
+      <!-- Details card -->
+      <div class="inai-card" style="margin-bottom:16px;">
+        <h3 style="font-size:14px;font-weight:700;color:var(--cyan);
+          font-family:'Space Grotesk',sans-serif;margin-bottom:12px;">
+          Details
+        </h3>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+          ${detailRow("Hostel", user.hostel)}
+          ${detailRow("Block", "Block " + user.block)}
+          ${detailRow("Room", "🔒 " + user.room + " (private)")}
+          ${detailRow("Gender", user.gender)}
+          ${detailRow("Sleep", user.lifestyle?.sleepSchedule || "—")}
+          ${detailRow("Study Style", user.lifestyle?.studyStyle || "—")}
+          ${detailRow("State", user.state)}
+          ${detailRow("Language", user.language)}
+        </div>
+      </div>
+
+      <!-- Edit form -->
+      <div id="edit-section" style="display:none;">
+        <div class="inai-card">
+          <h3 style="font-size:14px;font-weight:700;color:var(--gold);
+            font-family:'Space Grotesk',sans-serif;margin-bottom:16px;">
+            ✏️ Edit Profile
+          </h3>
+          <div style="display:flex;flex-direction:column;gap:14px;">
+            <div>
+              <label class="inai-label">Bio</label>
+              <input type="text" id="edit-bio" class="inai-input"
+                value="${user.bio || ""}"
+                placeholder="A short intro about yourself..."/>
+            </div>
+            <div>
+              <label class="inai-label">Language</label>
+              <input type="text" id="edit-lang" class="inai-input"
+                value="${user.language || ""}"/>
+            </div>
+            <div>
+              <label class="inai-label">Availability</label>
+              <div style="display:flex;gap:10px;">
+                <button onclick="setFree(true)" class="inai-btn" style="
+                  flex:1;background:${user.freeNow ? '#14532d' : 'var(--indigo)'};
+                  color:${user.freeNow ? '#22C55E' : 'var(--muted)'};
+                  border:1px solid ${user.freeNow ? '#22C55E' : 'var(--border)'};
+                  padding:10px;border-radius:10px;font-size:13px;font-weight:700;cursor:pointer;">
+                  🟢 Free Now
+                </button>
+                <button onclick="setFree(false)" class="inai-btn" style="
+                  flex:1;background:${!user.freeNow ? '#1f1a0f' : 'var(--indigo)'};
+                  color:${!user.freeNow ? 'var(--gold)' : 'var(--muted)'};
+                  border:1px solid ${!user.freeNow ? 'var(--gold)' : 'var(--border)'};
+                  padding:10px;border-radius:10px;font-size:13px;font-weight:700;cursor:pointer;">
+                  🔴 Busy
+                </button>
+              </div>
+            </div>
+            <button onclick="saveEdits()" class="inai-btn inai-btn-primary"
+              style="padding:12px;font-size:14px;">
+              Save Changes
+            </button>
+          </div>
+        </div>
+      </div>
+
+    </div>`;
+}
+
+function detailRow(label, value) {
+  return `<div style="background:var(--navy);border-radius:10px;padding:12px 14px;">
+    <p style="font-size:11px;color:var(--muted);font-weight:600;
+      text-transform:uppercase;letter-spacing:0.5px;margin-bottom:3px;">${label}</p>
+    <p style="font-size:13px;color:var(--offwht);font-weight:600;">${value}</p>
+  </div>`;
+}
+
+function toggleEdit() {
+  const sec = document.getElementById("edit-section");
+  sec.style.display = sec.style.display === "none" ? "block" : "none";
+  if (sec.style.display === "block") {
+    sec.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+}
+
+function setFree(val) {
+  const user = getSession();
+  updateUser(user.id, { freeNow: val });
+  showToast(val ? "Status: Free Now" : "Status: Busy", "success");
+  setTimeout(() => window.location.reload(), 500);
+}
+
+function saveEdits() {
+  const user = getSession();
+  const bio  = document.getElementById("edit-bio")?.value.trim();
+  const lang = document.getElementById("edit-lang")?.value.trim();
+  updateUser(user.id, { bio, language: lang });
+  showToast("Profile updated!", "success");
+  setTimeout(() => window.location.reload(), 600);
+}
+</script>
+</body>
+</html>

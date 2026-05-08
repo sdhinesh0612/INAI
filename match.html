@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>INAI — Find Match</title>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700;800&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet"/>
+  <link href="style.css" rel="stylesheet"/>
+</head>
+<body>
+<div id="app"></div>
+
+<script src="js/data.js"></script>
+<script src="js/utils.js"></script>
+<script src="js/match.js"></script>
+<script src="js/request.js"></script>
+<script>
+const SUBJECTS_LIST = ["DSA","Java","Python","C","C++","OS","DBMS",
+  "Networks","Math","Web Dev","Machine Learning","Cloud"];
+
+document.addEventListener("DOMContentLoaded", () => {
+  injectBaseStyles();
+  const user = requireLogin();
+  if (!user) return;
+
+  document.getElementById("app").innerHTML = `
+    ${renderNav("match")}
+    <div class="inai-page">
+
+      <div style="margin-bottom:20px;">
+        <h2 class="inai-section-title" style="font-size:24px;">Find Your Match</h2>
+        <p class="inai-section-sub">Choose how you want to connect</p>
+      </div>
+
+      <!-- Mode tabs -->
+      <div class="inai-tabs" style="max-width:420px;">
+        <button class="inai-tab active" id="tab-quick"
+          onclick="switchMode('quick')">⚡ Quick Match</button>
+        <button class="inai-tab" id="tab-pref"
+          onclick="switchMode('preference')">🎯 Preference Match</button>
+      </div>
+
+      <!-- Quick Match -->
+      <div id="quick-section">
+        <div style="background:linear-gradient(135deg,#0c2a3a,#0F1B4C);
+          border:1px solid #1e4a5f; border-radius:14px;
+          padding:18px 20px; margin-bottom:20px;
+          display:flex;align-items:center;gap:14px;">
+          <div style="font-size:28px;">⚡</div>
+          <div>
+            <h3 style="font-size:15px;font-weight:700;color:var(--cyan);
+              font-family:'Space Grotesk',sans-serif;">Quick Match</h3>
+            <p style="font-size:12px;color:var(--muted);">
+              Nearest available students — no filters needed. Free Now students appear first.
+            </p>
+          </div>
+        </div>
+        <div id="quick-results" style="display:flex;flex-direction:column;gap:14px;"></div>
+      </div>
+
+      <!-- Preference Match -->
+      <div id="pref-section" style="display:none;">
+        <div style="background:linear-gradient(135deg,#1A0F3D,#0F1B4C);
+          border:1px solid #3B1F6E; border-radius:14px;
+          padding:18px 20px; margin-bottom:20px;">
+          <div style="display:flex;align-items:center;gap:14px;margin-bottom:16px;">
+            <div style="font-size:28px;">🎯</div>
+            <div>
+              <h3 style="font-size:15px;font-weight:700;color:var(--violet);
+                font-family:'Space Grotesk',sans-serif;">Preference Match</h3>
+              <p style="font-size:12px;color:var(--muted);">
+                Set filters — algorithm scores and ranks students for you.
+              </p>
+            </div>
+          </div>
+
+          <!-- Filters -->
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;flex-wrap:wrap;">
+            <div>
+              <label style="font-size:11px;color:var(--muted);font-weight:600;
+                text-transform:uppercase;letter-spacing:0.5px;display:block;margin-bottom:5px;">
+                Subject Needed
+              </label>
+              <select id="filter-subject" onchange="applyFilters()"
+                style="width:100%;padding:9px 12px;background:var(--navy);
+                  border:1px solid var(--border);border-radius:8px;
+                  color:var(--offwht);font-size:12px;outline:none;appearance:none;">
+                <option value="">Any subject</option>
+                ${SUBJECTS_LIST.map(s=>`<option value="${s}">${s}</option>`).join("")}
+              </select>
+            </div>
+            <div>
+              <label style="font-size:11px;color:var(--muted);font-weight:600;
+                text-transform:uppercase;letter-spacing:0.5px;display:block;margin-bottom:5px;">
+                Min Match %
+              </label>
+              <select id="filter-score" onchange="applyFilters()"
+                style="width:100%;padding:9px 12px;background:var(--navy);
+                  border:1px solid var(--border);border-radius:8px;
+                  color:var(--offwht);font-size:12px;outline:none;appearance:none;">
+                <option value="0">Any score</option>
+                <option value="30">30%+</option>
+                <option value="50">50%+</option>
+                <option value="70">70%+</option>
+              </select>
+            </div>
+            <div style="display:flex;flex-direction:column;justify-content:flex-end;">
+              <label style="font-size:11px;color:var(--muted);font-weight:600;
+                letter-spacing:0.5px;display:flex;align-items:center;gap:8px;
+                cursor:pointer;margin-bottom:5px;">
+                <input type="checkbox" id="filter-free" onchange="applyFilters()"
+                  style="accent-color:var(--violet);width:14px;height:14px;">
+                Free Now only
+              </label>
+              <label style="font-size:11px;color:var(--muted);font-weight:600;
+                letter-spacing:0.5px;display:flex;align-items:center;gap:8px;
+                cursor:pointer;">
+                <input type="checkbox" id="filter-block" onchange="applyFilters()"
+                  style="accent-color:var(--violet);width:14px;height:14px;">
+                Same block only
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <div id="pref-count" style="font-size:13px;color:var(--muted);margin-bottom:14px;"></div>
+        <div id="pref-results" style="display:flex;flex-direction:column;gap:14px;"></div>
+      </div>
+
+    </div>`;
+
+  loadQuickMatches(user);
+  loadPrefMatches(user);
+});
+
+let currentMode = "quick";
+
+function switchMode(mode) {
+  currentMode = mode;
+  document.getElementById("quick-section").style.display = mode==="quick" ? "block" : "none";
+  document.getElementById("pref-section").style.display  = mode==="preference" ? "block" : "none";
+  document.getElementById("tab-quick").classList.toggle("active", mode==="quick");
+  document.getElementById("tab-pref").classList.toggle("active",  mode==="preference");
+}
+
+function loadQuickMatches(user) {
+  const matches = getQuickMatches(user);
+  const container = document.getElementById("quick-results");
+  if (!matches.length) {
+    container.innerHTML = `<div class="inai-empty">
+      <div class="inai-empty-icon">⚡</div>
+      <p>No students found nearby right now.</p></div>`;
+    return;
+  }
+  container.innerHTML = matches.map(m => renderMatchCard(m, user, "quick")).join("");
+}
+
+function loadPrefMatches(user, filters = {}) {
+  const matches = getPreferenceMatches(user, filters);
+  const container = document.getElementById("pref-results");
+  const countEl   = document.getElementById("pref-count");
+  if (countEl) countEl.textContent = `${matches.length} student${matches.length!==1?"s":""} found`;
+  if (!matches.length) {
+    container.innerHTML = `<div class="inai-empty">
+      <div class="inai-empty-icon">🎯</div>
+      <p>No matches for these filters. Try adjusting them.</p></div>`;
+    return;
+  }
+  container.innerHTML = matches.map(m => renderMatchCard(m, user, "preference")).join("");
+}
+
+function applyFilters() {
+  const user    = getSession();
+  const subject = document.getElementById("filter-subject")?.value || "";
+  const minScore= parseInt(document.getElementById("filter-score")?.value || "0");
+  const freeOnly= document.getElementById("filter-free")?.checked || false;
+  const sameBlock=document.getElementById("filter-block")?.checked || false;
+  loadPrefMatches(user, { subject, minScore, freeOnly, sameBlock });
+}
+</script>
+</body>
+</html>
